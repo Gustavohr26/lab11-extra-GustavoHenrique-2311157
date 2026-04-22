@@ -1,3 +1,127 @@
+import sqlite3
+
+import pytest
+
+from app.carrinho_db import (
+    adicionar_item,
+    calcular_total,
+    criar_tabela,
+    limpar_carrinho,
+    listar_itens,
+)
+
+
+@pytest.fixture
+def db():
+    conn = sqlite3.connect(":memory:")
+    criar_tabela(conn)
+    yield conn
+    conn.close()
+
+
+def test_item_persiste_no_banco(db):
+    # Arrange
+    adicionar_item(db, "Fone Bluetooth", 199.90, 2)
+
+    # Act
+    itens = listar_itens(db)
+
+    # Assert
+    assert len(itens) == 1
+    assert itens[0]["nome"] == "Fone Bluetooth"
+    assert itens[0]["preco"] == 199.90
+    assert itens[0]["quantidade"] == 2
+
+
+def test_multiplos_itens_persistem(db):
+    # Arrange
+    adicionar_item(db, "Mouse", 120.00, 1)
+    adicionar_item(db, "Teclado", 310.50, 1)
+    adicionar_item(db, "Monitor", 980.40, 2)
+
+    # Act
+    itens = listar_itens(db)
+
+    # Assert
+    assert len(itens) == 3
+
+
+def test_preco_negativo_lanca_value_error(db):
+    # Arrange
+    nome = "Produto Invalido"
+    preco_negativo = -10.00
+    quantidade = 1
+
+    # Act
+    # Assert
+    with pytest.raises(ValueError):
+        adicionar_item(db, nome, preco_negativo, quantidade)
+
+
+def test_carrinho_vazio_retorna_zero(db):
+    # Arrange
+    # banco inicia vazio pela fixture
+
+    # Act
+    total = calcular_total(db)
+
+    # Assert
+    assert total == 0.0
+
+
+def test_total_considera_quantidade(db):
+    # Arrange
+    adicionar_item(db, "Cabo HDMI", 50.00, 3)
+
+    # Act
+    total = calcular_total(db)
+
+    # Assert
+    assert total == 150.0
+
+
+def test_total_multiplos_itens(db):
+    # Arrange
+    adicionar_item(db, "Carregador", 89.90, 2)
+    adicionar_item(db, "Película", 35.50, 3)
+    adicionar_item(db, "Capinha", 49.99, 1)
+
+    # Act
+    total = calcular_total(db)
+
+    # Assert
+    assert total == 336.29
+
+
+def test_limpar_remove_todos_os_itens(db):
+    # Arrange
+    adicionar_item(db, "SSD", 450.00, 1)
+    adicionar_item(db, "Memoria RAM", 299.90, 2)
+
+    # Act
+    limpar_carrinho(db)
+    itens = listar_itens(db)
+    total = calcular_total(db)
+
+    # Assert
+    assert itens == []
+    assert total == 0.0
+
+
+def test_pode_adicionar_apos_limpar(db):
+    # Arrange
+    adicionar_item(db, "Produto Temporario", 10.00, 1)
+    limpar_carrinho(db)
+    adicionar_item(db, "Produto Final", 999.00, 1)
+
+    # Act
+    itens = listar_itens(db)
+
+    # Assert
+    assert len(itens) == 1
+    assert itens[0]["nome"] == "Produto Final"
+    assert itens[0]["preco"] == 999.00
+    assert itens[0]["quantidade"] == 1
 #!/usr/bin/env python3
 """
 Testes de INTEGRAÇÃO — Módulo Carrinho (SQLite :memory:)
